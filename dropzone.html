@@ -4434,7 +4434,7 @@ let S={own:['alok','kelly'],eq:{},ws:{},char:'alok',hist:[],ui:{}};
 try{const j=JSON.parse(localStorage.getItem('roy3d'));if(j)S=Object.assign(S,j)}catch(e){}
 S.ui=Object.assign({vol:.7,sens:1,size:64,op:.75,pos:{},sc:{},joy:1},S.ui||{});S.ui.sc=S.ui.sc||{};S.ui.pos=S.ui.pos||{};S.eq=S.eq||{};S.ws=S.ws||{};S.hist=S.hist||[];S.own=S.own||[];S.fav=S.fav||{};S.rm=S.rm||{};
 ['alok','kelly'].forEach(i=>{if(!S.own.includes(i))S.own.push(i)});if(!byId(S.char))S.char='alok';
-const save=()=>{try{localStorage.setItem('roy3d',JSON.stringify(S))}catch(e){}};
+const save=()=>{try{localStorage.setItem('roy3d',JSON.stringify(S))}catch(e){}if(typeof cloud==='function')setTimeout(()=>cloud())};
 /* ---- look ---- */
 function applyItem(L,it){const k=it.k,s=it.s;if(s==='chest')L.top=k;else if(s==='pants')L.bot=k;else if(s==='shoes')L.shoe=k;else if(s==='cap')L.cap=k;else if(s==='mask')L.mask=k;else if(s==='glasses')L.glasses=k;else if(s==='backpack')L.back=k;else if(s==='board')L.board=k;else if(s==='chute')L.chute=k;else if(s==='emote')L.emote=k.a}
 function lookOf(ch,prev,noEq){const L=JSON.parse(JSON.stringify(byId(ch||S.char).k));if(!noEq)for(const s in S.eq){const it=S.eq[s]&&byId(S.eq[s]);if(it)applyItem(L,it)}(prev||[]).forEach(i=>applyItem(L,byId(i)));return L}
@@ -5107,8 +5107,65 @@ let nt=0;
 function netTick(dt){const C=G.cs;if(!C.net||(nt-=dt)>0)return;nt=.066;
  if(C.net.host)tx({t:'s',n:C.n,prep:C.prep,done:C.done,sc:C.sc,over:G.over,e:C.E.map(e=>[e.x,e.y,e.z,e===P?P.by:e.yaw,e.hp,e.alive,e===P?P.wp:e.gun,e===P?C.me.$:e.$,e===P?G.kills:e.k])});
  else{const h=Math.max(0,P.hp-C.lh);tx({t:'p',n:C.n,x:P.x,y:P.y,z:P.z,yaw:P.by,w:P.wp,h});C.lh=P.hp}}
+/* ===== CARREGAMENTO ===== */
+document.head.insertAdjacentHTML('beforeend','<style>#ld,#au{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(#3b2a5e,#0b0b1c);color:#fff;font-weight:bold}#au{z-index:90;gap:6px;overflow:auto}#ld[hidden],#au[hidden]{display:none}#ld h1{font:italic 900 44px sans-serif;margin:0;color:#ff9f1a}#ld s{width:60%;height:8px;background:#fff3;margin-top:24px}#ld s i{display:block;height:100%;background:#ff9f1a;animation:ldb 1.8s forwards}@keyframes ldb{from{width:0}to{width:100%}}#au input{width:240px;padding:8px}#au button{padding:7px 16px}</style>');
+document.body.insertAdjacentHTML('beforeend','<div id="au" hidden><h2>DROPZONE</h2><input id="an" placeholder="Nome de usuário (cadastro)" maxlength="16"><input id="ae" type="email" placeholder="E-mail"><input id="ap" type="password" placeholder="Senha (mín. 8)"><input id="ac" type="password" placeholder="Confirmar senha (cadastro)"><label><input type="checkbox" id="ak" checked style="width:auto"> Manter conectado</label><div><button data-a="in">ENTRAR</button> <button data-a="up">CADASTRAR</button> <button data-a="rec">ESQUECI A SENHA</button></div><button data-a="guest" hidden>JOGAR SEM CONTA</button><div id="am"></div></div><div id="ld" hidden><h1>DROPZONE</h1><div id="ldt"></div><s></s></div>');
+let ldT;function loading(t){const e=$('#ld');e.hidden=true;e.offsetWidth;$('#ldt').textContent=t;e.hidden=false;clearTimeout(ldT);ldT=setTimeout(()=>e.hidden=true,1900)}
+const _sm=startMatch;startMatch=function(){loading('Entrando na partida...');_sm()};
+const _cs=startCS;startCS=function(n){loading('Entrando na partida...');_cs(n)};
+new MutationObserver(()=>{if(!$('#end').hidden)loading('Calculando resultados...')}).observe($('#end'),{attributes:true,attributeFilter:['hidden']});
+/* ===== CONTA (Supabase) ===== */
+let CF=null,SS=null,ready=false,pushT;
+const say=t=>$('#am').textContent=t;
+async function api(path,body,method,extra){const r=await fetch(CF.url+path,{method:method||(body?'POST':'GET'),headers:Object.assign({apikey:CF.key,'Content-Type':'application/json'},SS&&{Authorization:'Bearer '+SS.access_token},extra),body:body&&JSON.stringify(body)});const t=await r.text(),j=t?JSON.parse(t):{};if(!r.ok)throw Object.assign(new Error(j.msg||j.error_description||j.message||'Erro '+r.status),{s:r.status});return j}
+function keep(s){SS=s;const t=$('#ak').checked||localStorage.getItem('dz_rt');localStorage.removeItem('dz_rt');(t?localStorage:sessionStorage).setItem('dz_rt',s.refresh_token)}
+const renew=async()=>keep(await api('/auth/v1/token?grant_type=refresh_token',{refresh_token:SS.refresh_token}));
+async function push(retry){if(!ready)return;try{await api('/rest/v1/saves',{id:SS.user.id,data:S},'POST',{Prefer:'resolution=merge-duplicates'})}catch(e){if(e.s===401&&!retry){await renew().catch(()=>{});return push(1)}pushT=setTimeout(push,10000)}}
+function cloud(){clearTimeout(pushT);pushT=setTimeout(push,1200)}
+async function enter(s){keep(s);const d=await api('/rest/v1/saves?select=data');if(d[0])Object.assign(S,d[0].data);ready=true;save();$('#au').hidden=true;
+ if(!$('#out')){document.querySelector('#onb').insertAdjacentHTML('afterend','<button class="big" id="out">SAIR DA CONTA</button>');$('#out').onclick=async()=>{clearTimeout(pushT);await push();localStorage.removeItem('dz_rt');sessionStorage.removeItem('dz_rt');localStorage.removeItem('roy3d');location.reload()}}
+ show('home')}
+$('#au').addEventListener('click',async ev=>{const a=ev.target.dataset.a;if(!a)return;if(a==='guest')return void($('#au').hidden=true);const email=$('#ae').value.trim(),password=$('#ap').value,n=$('#an').value.trim();
+ if(!/^\S+@\S+\.\S+$/.test(email))return say('E-mail inválido');
+ try{say('Aguarde...');if(a==='rec'){await api('/auth/v1/recover',{email});return say('Se a conta existir, enviamos um e-mail.')}
+  if(password.length<8)return say('A senha precisa de 8 caracteres');
+  if(a==='up'){if(n.length<3)return say('Nome com 3 letras ou mais');if(password!==$('#ac').value)return say('As senhas não são iguais');const s=await api('/auth/v1/signup',{email,password,data:{username:n}});if(!s.access_token)return say('Confirme pelo e-mail e depois toque em ENTRAR');return await enter(s)}
+  await enter(await api('/auth/v1/token?grant_type=password',{email,password}))}catch(e){say(e.message)}});
+(async()=>{loading('Carregando...');$('#au').hidden=false;try{CF=await(await fetch('/config.json')).json()}catch(e){}
+ if(!CF||!CF.url){CF=null;document.querySelector('[data-a=guest]').hidden=false;return say('Contas ainda não configuradas no servidor')}
+ const h=new URLSearchParams(location.hash.slice(1));
+ try{if(h.get('type')==='recovery'){SS={access_token:h.get('access_token')};const p=prompt('Nova senha (mín. 8):');if(p){await api('/auth/v1/user',{password:p},'PUT');say('Senha alterada. Faça login.')}SS=null;history.replaceState(0,'',location.pathname);return}
+  const rt=localStorage.getItem('dz_rt')||sessionStorage.getItem('dz_rt');if(rt){SS={refresh_token:rt};await enter(await api('/auth/v1/token?grant_type=refresh_token',{refresh_token:rt}))}}catch(e){SS=null;say('Entre novamente: '+e.message)}})();
+/* ===== LOBBY NO AVIÃO ===== */
+let LB=null;
+function lobStep(dt){const l=LB;P.cd=1;A.fire=A.wall=0;if(l.go<0){upEnt(P,dt,1);P.x=cl(P.x,-4,4);P.z=cl(P.z,-15,15)}else{l.go+=dt;P.z-=8*dt;P.yaw=P.by=PI;l.ramp.rotation.x=-Math.min(1,l.go)*.5;animEnt(P,dt,4)}
+ P.y=0;P.m.position.set(P.x,0,P.z);for(const id in l.o){const e=l.o[id],d=Math.hypot(e.nx-e.x,e.nz-e.z);e.x+=(e.nx-e.x)*.2;e.z+=(e.nz-e.z)*.2;e.m.position.set(e.x,0,e.z);e.m.rotation.y=e.yaw;animEnt(e,dt,d>.1?4:0)}
+ if((l.t-=dt)<0&&l.ws&&l.ws.readyState===1){l.t=.1;l.ws.send(JSON.stringify({t:'lm',x:P.x,z:P.z,yaw:P.by}))}
+ if(l.off&&l.go<0){l.left-=dt;if(l.left<=0)l.go=0}
+ const n=1+Object.keys(l.o).length;l.bots.forEach((b,i)=>b.m.visible=i<30-n);
+ $('#lbt').textContent=(l.go<0?'PARTIDA COMEÇANDO EM... '+Math.max(0,Math.ceil(l.left)):'SALTANDO!')+' · Jogadores: '+n+' · Bots: '+(30-n)+(l.off?' (offline)':'');
+ CM.position.set(P.x*.5,3.8,cl(P.z+7,-9,17));CM.lookAt(P.x,1.4,P.z-3);R.render(SC,CM);
+ if(l.go>2){endLobby();startMatch()}}
+function endLobby(){const w=LB&&LB.ws;LB=null;if(w){w.onclose=null;w.close()}G=null;$('#lbt').remove()}
+const _q=quit;quit=function(){if(LB)endLobby();_q()};
+lobby=function(){Hh=()=>0;SC=new THREE.Scene();SC.background=new THREE.Color('#111');CM=new THREE.PerspectiveCamera(70,innerWidth/innerHeight,.1,100);SC.add(new THREE.HemisphereLight('#dfe','#343',.8));
+ OB=[];LT=[];B=[];FL=[];WN=[];HS=[];VL=[];ENV=new THREE.Group();SC.add(ENV);
+ const part=(w,h,d,x,y,z,c,p)=>{const m=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),new THREE.MeshLambertMaterial({color:c}));m.position.set(x,y,z);(p||SC).add(m);return m};
+ TER=part(10,.2,32,0,-.1,0,'#4a4f45');for(const s of[-1,1]){part(.3,4,32,5*s,2,0,'#6b7360');part(.8,.5,30,4.6*s,.6,0,'#7a3b2e');for(let z=-12;z<=12;z+=6){part(.4,4,.3,4.8*s,2,z,'#3d4236');part(.1,.5,1,4.8*s,2.6,z+3,'#9fd8ff').material.emissive.set('#69c')}}
+ part(10,.2,32,0,4.6,0,'#565d4e');part(10,4.6,.3,0,2.3,16,'#565d4e');for(const z of[-8,4]){const g=new THREE.PointLight('#ffd9a0',.7,18);g.position.set(0,4,z);SC.add(g)}
+ const ramp=new THREE.Group();ramp.position.set(0,0,-16);SC.add(ramp);part(9,.2,6,0,0,-3,'#5c6352',ramp);ramp.rotation.x=1.2;
+ P=mkEnt(lookOf(),0,1);Object.assign(P,{x:0,y:0,z:6,mode:'ground',hp:200,mx:200,yaw:PI,by:PI,pitch:-.2,cd:1,wc:0,lf:-9,emo:P.L.emote});initSys();
+ const bots=[];for(let i=0;i<29;i++){const b=mkEnt(lookOf(i%2?'alok':'kelly',null,true),i+1,0);b.m.position.set(i%2?3.6:-3.6,0,-13+Math.floor(i/2)*1.8);b.m.rotation.y=i%2?-PI/2:PI/2;bots.push(b)}
+ LB={o:{},bots,ramp,go:-1,left:10,t:0,me:0};G={t:0,lob:1,over:0,cd:4,cm:CM,cl:[],ad:[],zone:{cx:0,cz:0,r:999},px:999,pz:0,kills:0};
+ document.body.classList.add('playing');show('');lay();document.body.insertAdjacentHTML('beforeend','<div id="lbt" style="position:fixed;top:8px;width:100%;text-align:center;z-index:30;color:#fff;font-weight:bold;pointer-events:none"></div>');
+ const l=LB,off=()=>{if(LB===l&&l.go<0)l.off=1};
+ try{const w=l.ws=new WebSocket(location.origin.replace('http','ws'));w.onopen=()=>w.send(JSON.stringify({t:'lj',L:P.L,nm:SS&&SS.user.user_metadata.username}));w.onerror=w.onclose=off;
+ w.onmessage=e=>{const m=JSON.parse(e.data);if(LB!==l)return;if(m.t==='me')l.me=m.id;else if(m.t==='go')l.go=0;
+  else if(m.t==='ls'){l.left=m.left/1000;for(const[id,x,z,yaw]of m.p){const q=l.o[id];if(q)Object.assign(q,{nx:x,nz:z,yaw})}}
+  else if(m.t==='lp'){const ids=m.p.map(p=>p.id);for(const id in l.o)if(!ids.includes(+id)){SC.remove(l.o[id].m);delete l.o[id]}
+   for(const p of m.p)if(p.id!==l.me&&!l.o[p.id])try{const q=mkEnt(p.L,0,1);Object.assign(q,{x:0,y:0,z:6,nx:0,nz:6,mode:'ground',hp:200});l.o[p.id]=q}catch(err){}}}}catch(e){off()}};
 let last=0;
-function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000||0);last=now;try{if(G)(G.cs?csStep:gStep)(dt);else vStep(dt)}catch(e){console.error(e)}}
+function frame(now){requestAnimationFrame(frame);const dt=Math.min(.05,(now-last)/1000||0);last=now;try{if(G)(G.lob?lobStep:G.cs?csStep:gStep)(dt);else vStep(dt)}catch(e){console.error(e)}}
 show('home');requestAnimationFrame(frame);
 
 </script>

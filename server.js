@@ -14,3 +14,15 @@ wss.on('connection',ws=>{ws.on('message',d=>{let m;try{m=JSON.parse(d)}catch(e){
  ws.on('close',()=>{const R=ws.R;if(!R)return;const i=R.slots.indexOf(ws);R.slots[i]=null;
   if(ws===R.host){R.slots.forEach(c=>{if(c){tx(c,{t:'err',e:'O criador saiu da sala'});c.R=null}});rooms.delete(R.id)}else if(R.on)tx(R.host,{t:'left',from:i});else list(R)})});
 srv.listen(process.env.PORT||3000,()=>console.log('Dropzone em http://localhost:'+(process.env.PORT||3000)));
+
+/* contas: chaves públicas vindas do ambiente */
+const handler=srv.listeners('request')[0];srv.removeAllListeners('request');
+srv.on('request',(q,r)=>{if(q.url.startsWith('/config.json')){r.writeHead(200,{'Content-Type':'application/json'});return r.end(JSON.stringify({url:process.env.SUPABASE_URL||'',key:process.env.SUPABASE_ANON_KEY||''}))}handler(q,r)});
+/* lobby do avião: contagem única no servidor */
+let L=null,uid=0;const each=(l,m)=>l.p.forEach(c=>tx(c,m));
+const who=l=>each(l,{t:'lp',p:[...l.p].map(c=>({id:c.id,nm:c.nm,L:c.look}))});
+wss.on('connection',ws=>{ws.on('message',d=>{let m;try{m=JSON.parse(d)}catch(e){return}if(!m)return;
+ if(m.t==='lj'&&!ws.l){if(!L||L.p.size>=30){const l=L={p:new Set(),end:Date.now()+10000};l.i=setInterval(()=>{const left=l.end-Date.now();each(l,{t:'ls',left,p:[...l.p].map(c=>[c.id,c.x,c.z,c.yaw])});if(left<=0||!l.p.size){clearInterval(l.i);if(L===l)L=null;each(l,{t:'go'});l.p.forEach(c=>c.l=null)}},100)}
+  Object.assign(ws,{l:L,id:++uid,nm:String(m.nm||'Jogador').slice(0,16),look:m.L,x:0,z:0,yaw:0});L.p.add(ws);tx(ws,{t:'me',id:ws.id});who(L)}
+ else if(m.t==='lm'&&ws.l){ws.x=+m.x||0;ws.z=+m.z||0;ws.yaw=+m.yaw||0}});
+ ws.on('close',()=>{const l=ws.l;if(l){l.p.delete(ws);who(l)}})});
