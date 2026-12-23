@@ -22,7 +22,7 @@ srv.on('request',(q,r)=>{if(q.url.startsWith('/config.json')){r.writeHead(200,{'
 let L=null,uid=0;const each=(l,m)=>l.p.forEach(c=>tx(c,m));
 const who=l=>each(l,{t:'lp',p:[...l.p].map(c=>({id:c.id,nm:c.nm,L:c.look}))});
 wss.on('connection',ws=>{ws.on('message',d=>{let m;try{m=JSON.parse(d)}catch(e){return}if(!m)return;
- if(m.t==='lj'&&!ws.l){if(!L||L.p.size>=30){const l=L={p:new Set(),end:Date.now()+10000};l.i=setInterval(()=>{const left=l.end-Date.now();each(l,{t:'ls',left,p:[...l.p].map(c=>[c.id,c.x,c.z,c.yaw])});if(left<=0||!l.p.size){clearInterval(l.i);if(L===l)L=null;each(l,{t:'go'});l.p.forEach(c=>c.l=null)}},100)}
+ if(m.t==='lj'&&!ws.l){if(!L||L.p.size>=15){const l=L={p:new Set(),end:Date.now()+10000};l.i=setInterval(()=>{const left=l.end-Date.now();each(l,{t:'ls',left,p:[...l.p].map(c=>[c.id,c.x,c.z,c.yaw])});if(left<=0||!l.p.size){clearInterval(l.i);if(L===l)L=null;each(l,{t:'go'});l.p.forEach(c=>c.l=null)}},100)}
   Object.assign(ws,{l:L,id:++uid,nm:String(m.nm||'Jogador').slice(0,16),look:m.L,x:0,z:0,yaw:0});L.p.add(ws);tx(ws,{t:'me',id:ws.id});who(L)}
  else if(m.t==='lm'&&ws.l){ws.x=+m.x||0;ws.z=+m.z||0;ws.yaw=+m.yaw||0}});
  ws.on('close',()=>{const l=ws.l;if(l){l.p.delete(ws);who(l)}})});
